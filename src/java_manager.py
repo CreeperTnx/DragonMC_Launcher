@@ -400,10 +400,16 @@ def _extract_tar(archive: Path, destination: Path) -> None:
             target = (destination / member.name).resolve()
             if not _is_within(base, target):
                 raise JavaDownloadError(f"压缩包包含非法路径: {member.name}")
-            if member.issym() or member.islnk():
+            # 软链接的 linkname 相对于链接所在目录; 硬链接相对于压缩包根目录。
+            if member.issym():
+                link_base = (destination / member.name).parent
+                link_target = (link_base / member.linkname).resolve()
+            elif member.islnk():
                 link_target = (destination / member.linkname).resolve()
-                if not _is_within(base, link_target):
-                    raise JavaDownloadError(f"压缩包含非法链接: {member.name}")
+            else:
+                link_target = None
+            if link_target is not None and not _is_within(base, link_target):
+                raise JavaDownloadError(f"压缩包含非法链接: {member.name}")
             try:
                 tf.extract(member, destination, filter="tar")
             except TypeError:  # Python < 3.12 不支持 filter 参数
